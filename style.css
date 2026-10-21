@@ -1003,6 +1003,97 @@ select.map-select {
     }
 }
 
+/* Slim, themed scrollbars for HUD panels and dialogs. */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(132, 168, 181, .58) rgba(8, 19, 27, .55);
+}
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-track {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: rgba(8, 19, 27, .45);
+    background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb {
+    min-height: 28px;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(160, 190, 197, .72), rgba(91, 131, 146, .72));
+    background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #d8ad62, #a77b39);
+    background-clip: padding-box;
+}
+*::-webkit-scrollbar-corner { background: transparent; }
+
+.player-commands-column { gap: 8px; }
+.nation-action-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    padding: 4px;
+    border: 1px solid rgba(143, 176, 188, .2);
+    border-radius: 9px;
+    background: rgba(7, 17, 24, .55);
+}
+.nation-action-tabs .btn {
+    min-height: 34px;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    color: #9eb1bb;
+}
+.nation-action-tabs .btn.active {
+    border-color: rgba(216, 173, 98, .38);
+    background: linear-gradient(180deg, rgba(111, 88, 51, .68), rgba(71, 57, 36, .68));
+    color: #f3d59c;
+}
+.nation-action-pane {
+    min-width: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+.nation-main-pane { display: block; }
+.nation-main-pane .player-stats-column { width: 100%; }
+#player-controls { grid-template-columns: minmax(0, 1fr); }
+#player-controls > .nation-action-tabs,
+#player-controls > .nation-action-pane,
+#player-controls > #player-action-message { grid-column: 1; }
+#player-controls > .nation-action-tabs { grid-row: 1; }
+#player-controls > .nation-action-pane { grid-row: 2; }
+#player-controls > #player-action-message { grid-row: 3; }
+#nation-military-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#nation-economy-actions { display: flex; flex-direction: column; gap: 9px; }
+#nation-economy-actions.player-city-column { border: 0; padding: 0; }
+#nation-economy-actions[hidden], #nation-military-actions[hidden], #nation-main-actions[hidden] { display: none; }
+.military-other-column { border-left: 1px solid rgba(143, 176, 188, .18); padding-left: 10px; }
+.nation-main-pane .treaty-card { margin-top: 7px; }
+.nation-main-pane .treaty-list { max-height: 18vh; overflow-y: auto; }
+.nation-action-pane[hidden] { display: none; }
+.nation-action-pane > .player-command-column {
+    flex: 1 1 0;
+    min-width: 0;
+}
+.nation-action-pane > .player-recruit-column { gap: 8px; }
+.nation-action-pane .player-city-column {
+    border-top: 0;
+    border-left: 1px solid rgba(143, 176, 188, .18);
+    padding: 0 0 0 10px;
+}
+
+@media (max-width: 520px) {
+    .nation-action-pane { flex-direction: column; gap: 8px; }
+    .nation-action-pane > .player-command-column { width: 100%; }
+    .nation-action-pane .player-city-column {
+        border-left: 0;
+        border-top: 1px solid rgba(143, 176, 188, .18);
+        padding: 8px 0 0;
+    }
+}
+
 /* Map-first strategy HUD */
 #app,
 #main-view {
@@ -1564,6 +1655,33 @@ select.map-select {
     display: none;
 }
 
+.peace-request-notifications {
+    position: fixed;
+    z-index: 1200;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    width: min(340px, calc(100vw - 28px));
+    max-height: min(60vh, 520px);
+    overflow-y: auto;
+    pointer-events: none;
+}
+.peace-request-toast {
+    pointer-events: auto;
+    padding: 11px;
+    border: 1px solid rgba(126, 188, 120, .55);
+    border-radius: 9px;
+    background: linear-gradient(145deg, rgba(31, 48, 39, .98), rgba(15, 22, 23, .98));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .48);
+    color: var(--text-main);
+}
+.peace-request-toast strong { color: #f3d693; font-size: .78rem; }
+.peace-request-toast p { margin: 5px 0 9px; color: var(--text-muted); font-size: .68rem; }
+.peace-request-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.peace-request-actions .btn { min-height: 30px; padding: 5px; font-size: .65rem; }
+
 .nation-popout #target-nation-actions[hidden] {
     display: none;
 }
@@ -1650,6 +1768,10 @@ select.map-select {
 }
 
 @media (max-width: 760px) {
+    .peace-request-notifications { bottom: max(12px, env(safe-area-inset-bottom)); right: 8px; width: min(320px, calc(100vw - 16px)); }
+    .nation-main-pane .player-stats-column { width: 100%; }
+    #nation-military-actions { grid-template-columns: 1fr; }
+    .military-other-column { border-left: 0; border-top: 1px solid rgba(143, 176, 188, .18); padding: 8px 0 0; }
     #hud-top-left {
         top: 8px;
         left: 8px;
@@ -2111,5 +2233,92 @@ body { overflow: hidden; }
     .game-panel:has(#player-controls[hidden]) { max-height: 76px; }
     .nation-popout { top: 56px; max-height: 42dvh; }
     #leaderboard-modal { top: 56px; max-height: 70dvh; }
+}
+
+@media (max-width: 520px) {
+    #player-controls { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The three section tabs and their active pane share the full panel width. */
+#player-controls { grid-template-columns: minmax(0, 1fr); }
+
+/* Strategy map HUD: compact, cool-toned panels inspired by modern grand strategy games. */
+:root {
+    --bg-color: #101923;
+    --bg-glow: rgba(67, 133, 164, .16);
+    --panel-bg: rgba(14, 26, 36, .94);
+    --panel-strong: rgba(18, 33, 45, .98);
+    --border-color: rgba(130, 169, 186, .25);
+    --text-main: #e4edf0;
+    --text-muted: #9eb1bb;
+    --accent: #d8ad62;
+    --accent-2: #74b99a;
+    --warning: #d8ad62;
+    --danger: #cf6c65;
+    --shadow: 0 14px 36px rgba(2, 9, 15, .48);
+}
+body {
+    background: #101923;
+}
+#main-view {
+    background: radial-gradient(ellipse at 50% 44%, rgba(44, 92, 105, .16), transparent 66%), #101923;
+}
+#mapCanvas { box-shadow: inset 0 0 60px rgba(3, 11, 17, .32); }
+.btn, .map-select, .number-input, select {
+    border-color: rgba(130, 169, 186, .3);
+}
+.btn {
+    background: linear-gradient(180deg, rgba(43, 62, 73, .98), rgba(26, 41, 51, .98));
+    color: #e4edf0;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .2);
+}
+.btn:hover { background: linear-gradient(180deg, #405967, #293f4c); }
+.btn.active, .btn-success { background: linear-gradient(180deg, #4a8b79, #306655); }
+.btn-danger { background: linear-gradient(180deg, #a84e4c, #793936); }
+#hud-top-left { top: 14px; left: 16px; gap: 7px; }
+#hud-top-left .btn {
+    border-color: rgba(143, 176, 188, .26);
+    background: rgba(15, 29, 39, .92);
+    backdrop-filter: blur(10px);
+}
+#turn-controls-panel, #speed-controls-panel {
+    border: 1px solid rgba(143, 176, 188, .24);
+    border-radius: 9px;
+    background: rgba(13, 26, 36, .92);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+}
+#game-toolbar { top: calc(9vh + 8px); }
+.game-panel, .nation-popout, #leaderboard-modal, .utility-dropdown {
+    border-color: rgba(143, 176, 188, .25);
+    border-radius: 10px;
+    background: rgba(15, 28, 38, .96);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .42);
+}
+.game-panel { padding: 14px; }
+.game-panel-header, .player-stats-header, .modal-header { border-color: rgba(143, 176, 188, .18); }
+.game-panel h2, .nation-popout h2, .player-stats-header h2 { color: #f1f5f4; }
+.section-title, .year-plate { color: #d8ad62; }
+.status-pill { border-color: rgba(116, 185, 154, .35); background: rgba(53, 112, 91, .22); color: #a4ddc4; }
+.nation-stats span, .treaty-card, .auto-army-manager, .player-command-column > div {
+    border-color: rgba(143, 176, 188, .16);
+}
+.nation-stats span { background: rgba(255, 255, 255, .035); }
+.nation-stats strong { color: #f1f5f4; }
+.panel-hint, .settings-help { color: #9eb1bb; }
+.nation-popout { border-left: 3px solid #d8ad62; }
+#leaderboard-modal { border-top: 2px solid #d8ad62; }
+.leaderboard-filters { border-color: rgba(143, 176, 188, .18); }
+input, select, .map-select, .number-input {
+    color: #e4edf0;
+    background-color: #182a35;
+}
+input:focus, select:focus { outline-color: #d8ad62; }
+
+@media (max-width: 760px) {
+    #hud-top-left { top: max(8px, env(safe-area-inset-top)); left: 8px; }
+    #game-toolbar { top: 58px; }
+    .game-panel { padding: 10px; }
 }
 

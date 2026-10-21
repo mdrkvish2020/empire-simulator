@@ -404,6 +404,10 @@ function updateRecruitmentEstimate() {
     estimate.textContent = `Cost for ${requested.toLocaleString()} troops: Attack/Defense $${attackCost.toLocaleString()} · Balanced $${balancedCost.toLocaleString()}.`;
 }
 
+const peaceNotificationExpiry = new Map();
+const peaceNotificationTimers = new Map();
+const dismissedPeaceNotifications = new Set();
+
 function updateNationPanel() {
     const player = nations[playerNationId];
     const selectionHint = document.getElementById('nation-selection-hint');
@@ -475,6 +479,26 @@ function updateNationPanel() {
             document.getElementById(id).textContent = '—';
         });
         document.getElementById('player-year').textContent = String(year);
+    }
+    const warsList = document.getElementById('player-wars');
+    warsList.replaceChildren();
+    if (player) {
+        const activeWars = Object.entries(player.wars || {}).filter(([enemyId]) => nations[enemyId]);
+        if (!activeWars.length) {
+            const empty = document.createElement('span');
+            empty.className = 'treaty-empty';
+            empty.textContent = 'No active wars';
+            warsList.appendChild(empty);
+        } else activeWars.forEach(([enemyId, duration]) => {
+            const entry = document.createElement('div');
+            entry.className = 'treaty-entry';
+            const name = document.createElement('strong');
+            name.textContent = nations[enemyId].name;
+            const years = document.createElement('span');
+            years.textContent = `At war · ${duration} years`;
+            entry.append(name, years);
+            warsList.appendChild(entry);
+        });
     }
 
     const hasPlayer = Boolean(player) && !playerOutcome;
@@ -648,33 +672,67 @@ function updateNationPanel() {
         document.getElementById('peace-payment-amount').disabled = true;
     }
 
-    const incomingOffers = peaceOffers.filter(offer => offer.recipientId === playerNationId &&
-        nations[offer.proposerId]);
-    const offerList = document.getElementById('player-peace-requests');
-    offerList.replaceChildren();
-    incomingOffers.forEach(offer => {
-        const card = document.createElement('div');
-        card.className = 'peace-offer-card';
-        const description = document.createElement('span');
-        description.textContent = `${nations[offer.proposerId].name} requests ${offer.isWar ? 'an end to the war' : 'a peace treaty'} and offers $${offer.payment.toLocaleString()}.`;
-        const actions = document.createElement('div');
-        actions.className = 'btn-group';
-        const accept = document.createElement('button');
-        accept.className = 'btn btn-success';
-        accept.textContent = 'Accept';
-        accept.dataset.peaceOffer = offer.id;
-        accept.dataset.peaceDecision = 'accept';
-        const reject = document.createElement('button');
-        reject.className = 'btn btn-danger';
-        reject.textContent = 'Reject';
-        reject.dataset.peaceOffer = offer.id;
-        reject.dataset.peaceDecision = 'reject';
-        actions.append(accept, reject);
-        card.append(description, actions);
-        offerList.appendChild(card);
-    });
-    offerList.hidden = incomingOffers.length === 0;
+    renderPeaceRequestNotifications();
     updatePlayerOutcomeScreen();
+}
+
+function renderPeaceRequestNotifications() {
+    const stack = document.getElementById('peace-request-notifications');
+    const now = Date.now();
+    let incoming = peaceOffers.filter(offer => offer.recipientId === playerNationId);
+    incoming.forEach(offer => {
+        const proposer = nations[offer.proposerId];
+        const recipient = nations[offer.recipientId];
+        const warActive = proposer && recipient &&
+            (proposer.wars?.[recipient.id] !== undefined || recipient.wars?.[proposer.id] !== undefined);
+        const treatyActive = (proposer?.peaceTreaties?.[recipient?.id] || 0) > 0 ||
+            (recipient?.peaceTreaties?.[proposer?.id] || 0) > 0;
+        if (!proposer || !recipient || (offer.isWar && !warActive) || treatyActive) {
+            peaceOffers = peaceOffers.filter(item => item.id !== offer.id);
+            clearTimeout(peaceNotificationTimers.get(offer.id));
+            peaceNotificationTimers.delete(offer.id);
+            peaceNotificationExpiry.delete(offer.id);
+            dismissedPeaceNotifications.delete(offer.id);
+            return;
+        }
+        if (!peaceNotificationExpiry.has(offer.id)) {
+            peaceNotificationExpiry.set(offer.id, now + 180000);
+            peaceNotificationTimers.set(offer.id, setTimeout(() => {
+                dismissedPeaceNotifications.add(offer.id);
+                renderPeaceRequestNotifications();
+            }, 180000));
+        }
+        if (peaceNotificationExpiry.get(offer.id) <= now) dismissedPeaceNotifications.add(offer.id);
+    });
+    incoming = peaceOffers.filter(offer => offer.recipientId === playerNationId);
+    const liveIds = new Set(incoming.map(offer => offer.id));
+    for (const id of peaceNotificationExpiry.keys()) if (!liveIds.has(id)) {
+        peaceNotificationExpiry.delete(id);
+        clearTimeout(peaceNotificationTimers.get(id));
+        peaceNotificationTimers.delete(id);
+    }
+    for (const id of dismissedPeaceNotifications) if (!liveIds.has(id)) dismissedPeaceNotifications.delete(id);
+    stack.replaceChildren();
+    incoming.filter(offer => !dismissedPeaceNotifications.has(offer.id)).forEach(offer => {
+        const card = document.createElement('article');
+        card.className = 'peace-request-toast';
+        const title = document.createElement('strong');
+        title.textContent = `${nations[offer.proposerId].name} requests peace`;
+        const message = document.createElement('p');
+        message.textContent = `${offer.isWar ? 'End the war' : 'Sign a peace treaty'} · payment $${offer.payment.toLocaleString()}`;
+        const actions = document.createElement('div');
+        actions.className = 'peace-request-actions';
+        [['Accept', 'accept', 'btn-success'], ['Decline', 'decline', 'btn-danger'], ['Ignore', 'ignore', '']].forEach(([label, decision, style]) => {
+            const button = document.createElement('button');
+            button.className = `btn ${style}`.trim();
+            button.textContent = label;
+            button.dataset.peaceOffer = offer.id;
+            button.dataset.peaceDecision = decision;
+            actions.appendChild(button);
+        });
+        card.append(title, message, actions);
+        stack.appendChild(card);
+    });
 }
 
 function selectNation(nationId) {
@@ -698,6 +756,19 @@ document.getElementById('nation-panel-toggle').addEventListener('click', () => {
     const panel = document.getElementById('nation-panel');
     setNationPanelMinimized(!panel.classList.contains('is-minimized'));
 });
+
+function setNationActionTab(tabName) {
+    ['main', 'military', 'economy'].forEach(name => {
+        const selected = name === tabName;
+        const tab = document.getElementById(`nation-tab-${name}`);
+        tab.classList.toggle('active', selected);
+        tab.setAttribute('aria-selected', String(selected));
+        document.getElementById(`nation-${name}-actions`).hidden = !selected;
+    });
+}
+
+['main', 'military', 'economy'].forEach(name =>
+    document.getElementById(`nation-tab-${name}`).addEventListener('click', () => setNationActionTab(name)));
 
 function playAsSelectedNation() {
     if (playerNationId !== null || playerOutcome || !nations[selectedNationId]) return;
@@ -1297,7 +1368,7 @@ document.getElementById('offer-peace-button').addEventListener('click', () => {
     } else if (result.status === 'rejected') {
         setPlayerActionMessage(`${target.name} rejected your peace offer. No payment was made.`);
     } else if (result.status === 'pending') {
-        setPlayerActionMessage(`${target.name} sent a peace offer. Choose accept or reject in your treaty panel.`);
+        setPlayerActionMessage(`${target.name} sent a peace offer. Respond using the notification in the bottom-right corner.`);
     } else {
         setPlayerActionMessage('Peace offer not sent. Check your payment, treasury, and existing treaty status.');
     }
@@ -1306,19 +1377,26 @@ document.getElementById('offer-peace-button').addEventListener('click', () => {
     render();
 });
 document.getElementById('peace-payment-amount').addEventListener('input', updateNationPanel);
-document.getElementById('player-peace-requests').addEventListener('click', event => {
+document.getElementById('peace-request-notifications').addEventListener('click', event => {
     const button = event.target.closest('[data-peace-offer]');
     if (!button) return;
-    const accepted = button.dataset.peaceDecision === 'accept';
+    const decision = button.dataset.peaceDecision;
     const offer = peaceOffers.find(item => item.id === button.dataset.peaceOffer);
     if (!offer) return;
     const proposer = nations[offer.proposerId];
-    if (respondToPeaceOffer(offer.id, accepted)) {
-        setPlayerActionMessage(accepted
-            ? `Accepted peace. ${proposer?.name || 'The proposer'} paid $${offer.payment.toLocaleString()} and a treaty is active.`
-            : `Rejected the peace offer from ${proposer?.name || 'the nation'}.`);
+    if (decision === 'ignore') {
+        dismissedPeaceNotifications.add(offer.id);
+        clearTimeout(peaceNotificationTimers.get(offer.id));
+        peaceNotificationTimers.delete(offer.id);
     } else {
-        setPlayerActionMessage('Could not complete this peace offer. The proposer may no longer have enough gold.');
+        const accepted = decision === 'accept';
+        if (respondToPeaceOffer(offer.id, accepted)) {
+            setPlayerActionMessage(accepted
+                ? `Accepted peace. ${proposer?.name || 'The proposer'} paid $${offer.payment.toLocaleString()} and a treaty is active.`
+                : `Declined the peace offer from ${proposer?.name || 'the nation'}.`);
+        } else {
+            setPlayerActionMessage('Could not complete this peace offer. The proposer may no longer have enough gold.');
+        }
     }
     updateNationPanel();
     updateLeaderboard();

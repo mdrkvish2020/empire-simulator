@@ -97,7 +97,38 @@
                 <p class="panel-hint" id="nation-selection-hint">Select a nation on the map. Its details appear above; press Play as Nation to begin.</p>
             </div>
             <div id="player-controls" hidden>
-                <div class="player-commands-column">
+                <div class="nation-action-tabs" role="tablist" aria-label="Nation management sections">
+                    <button class="btn active" id="nation-tab-main" type="button" role="tab" aria-selected="true" aria-controls="nation-main-actions">Main</button>
+                    <button class="btn" id="nation-tab-military" type="button" role="tab" aria-selected="false" aria-controls="nation-military-actions">Military</button>
+                    <button class="btn" id="nation-tab-economy" type="button" role="tab" aria-selected="false" aria-controls="nation-economy-actions">Economy</button>
+                </div>
+                <div class="nation-action-pane nation-main-pane" id="nation-main-actions" role="tabpanel" aria-labelledby="nation-tab-main">
+                    <div class="player-command-column player-stats-column">
+                        <div class="player-stats-header">
+                            <h2 id="player-nation-name"></h2>
+                            <span class="year-plate">YEAR <strong id="player-year">1000</strong></span>
+                        </div>
+                        <div class="nation-stats">
+                            <span>Gold <strong id="player-gold">0</strong></span><span>Income <strong id="player-income">0</strong></span>
+                            <span>Land <strong id="player-land">0</strong></span><span>Cities <strong id="player-cities">0</strong></span>
+                            <span>Army <strong id="player-army">0</strong></span><span>Strength <strong id="player-strength">1.0x</strong></span>
+                            <span>Personality <strong id="player-archetype">-</strong></span>
+                        </div>
+                        <div class="treaty-card">
+                            <div class="section-title">Current Wars &amp; Enemies</div>
+                            <div id="player-wars" class="treaty-list"></div>
+                        </div>
+                        <div class="treaty-card">
+                            <div class="section-title">Active Peace Treaties</div>
+                            <div id="player-treaties" class="treaty-list"></div>
+                        </div>
+                        <div class="alliance-membership" id="alliance-membership" hidden>
+                            <span id="player-alliance-name"></span>
+                            <button class="btn btn-danger" id="leave-alliance-button" type="button">Leave Alliance</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="nation-action-pane" id="nation-military-actions" role="tabpanel" aria-labelledby="nation-tab-military" hidden>
                     <div class="player-command-column player-recruit-column">
                         <div>
                             <div class="section-title">Recruit Troops</div>
@@ -119,6 +150,8 @@
                             </div>
                             <p class="panel-hint" id="recruit-cost-estimate"></p>
                         </div>
+                    </div>
+                    <div class="player-command-column player-recruit-column military-other-column">
                         <button class="btn" id="expand-territory-button" aria-pressed="false">Expansion Off</button>
                         <button class="btn" id="send-boat-button">Send Boat</button>
                         <p class="panel-hint" id="naval-status" aria-live="polite"></p>
@@ -126,7 +159,8 @@
                         <button class="btn" id="send-carrack-button">Send Carrack to Attack</button>
                         <p class="panel-hint" id="carrack-status" aria-live="polite"></p>
                     </div>
-                    <div class="player-command-column player-city-column">
+                </div>
+                <div class="nation-action-pane player-city-column" id="nation-economy-actions" role="tabpanel" aria-labelledby="nation-tab-economy" hidden>
                         <button class="btn" id="build-city-button">Build City</button>
                         <div>
                             <div class="section-title">Upgrade City</div>
@@ -138,31 +172,6 @@
                             </div>
                             <label class="auto-city-upgrader"><input id="auto-city-upgrader" type="checkbox"> Automatically upgrade my lowest-level city</label>
                         </div>
-                    </div>
-                </div>
-                <div class="player-command-column player-stats-column">
-                    <div class="player-stats-header">
-                        <h2 id="player-nation-name"></h2>
-                        <span class="year-plate">YEAR <strong id="player-year">1000</strong></span>
-                    </div>
-                    <div class="nation-stats">
-                        <span>Gold <strong id="player-gold">0</strong></span>
-                        <span>Income <strong id="player-income">0</strong></span>
-                        <span>Land <strong id="player-land">0</strong></span>
-                        <span>Cities <strong id="player-cities">0</strong></span>
-                        <span>Army <strong id="player-army">0</strong></span>
-                        <span>Strength <strong id="player-strength">1.0x</strong></span>
-                        <span>Personality <strong id="player-archetype">-</strong></span>
-                    </div>
-                    <div class="treaty-card">
-                        <div class="section-title">Peace Treaties</div>
-                        <div id="player-treaties" class="treaty-list"></div>
-                        <div id="player-peace-requests" class="player-peace-requests"></div>
-                    </div>
-                    <div class="alliance-membership" id="alliance-membership" hidden>
-                        <span id="player-alliance-name"></span>
-                        <button class="btn btn-danger" id="leave-alliance-button" type="button">Leave Alliance</button>
-                    </div>
                 </div>
                 <p class="panel-hint action-message" id="player-action-message" aria-live="polite"></p>
             </div>
@@ -185,6 +194,8 @@
         <div id="modal-leaderboard-list"></div>
     </div>
 </div>
+
+<div id="peace-request-notifications" class="peace-request-notifications" aria-live="polite" aria-label="Peace treaty requests"></div>
 
 <div id="device-gate" role="dialog" aria-modal="true" aria-labelledby="device-gate-title" hidden>
     <section class="device-gate-card">
