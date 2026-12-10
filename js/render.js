@@ -107,8 +107,10 @@ function render() {
     for (let y = minY; y <= maxY; y++) {
         for (let x = minX; x <= maxX; x++) {
             if (grid[y][x] === 1) {
-                if (mapMode === 'income') {
-                    let totalVal = getBaseTerrainValue(x, y) * tileMultiplier[y][x];
+                if (mapMode === 'terrain') {
+                    CTR.fillStyle = ({ 1: '#9b8060', 2: '#589653', 3: '#8a929c', 4: '#478da8' })[terrainType[y][x]] || '#1e293b';
+                } else if (mapMode === 'income') {
+                    let totalVal = tileMultiplier[y][x];
                     CTR.fillStyle = getIncomeColor(totalVal);
                 } else if (mapMode === 'alliances') {
                     let ownerId = territory[y][x];
@@ -118,14 +120,14 @@ function render() {
                     } else if (owner) {
                         CTR.fillStyle = owner.color;
                     } else {
-                        CTR.fillStyle = terrainType[y][x] === 3 ? "#334155" : (terrainType[y][x] === 2 ? "#1e3a29" : "#1e293b");
+                        CTR.fillStyle = terrainType[y][x] === 3 ? "#334155" : (terrainType[y][x] === 2 ? "#1e3a29" : (terrainType[y][x] === 4 ? "#1d4e63" : "#1e293b"));
                     }
                 } else {
                     let ownerId = territory[y][x];
                     if (ownerId && nations[ownerId]) {
                         CTR.fillStyle = nations[ownerId].color;
                     } else {
-                        CTR.fillStyle = terrainType[y][x] === 3 ? "#334155" : (terrainType[y][x] === 2 ? "#1e3a29" : "#1e293b");
+                        CTR.fillStyle = terrainType[y][x] === 3 ? "#334155" : (terrainType[y][x] === 2 ? "#1e3a29" : (terrainType[y][x] === 4 ? "#1d4e63" : "#1e293b"));
                     }
                 }
                 CTR.fillRect(x * cellW, y * cellH, cellW + 0.5, cellH + 0.5);
@@ -260,6 +262,15 @@ function render() {
                         }
                     }
                 }
+            } else if (getStructureDefinition(placementMode)) {
+                const definition = getStructureDefinition(placementMode);
+                for (let y = minY; y <= maxY; y++) {
+                    for (let x = minX; x <= maxX; x++) {
+                        if (canBuildStructureAt(playerNation, placementMode, x, y) && playerNation.gold >= definition.cost) {
+                            validTiles.add(`${x},${y}`);
+                        }
+                    }
+                }
             }
             CTR.save();
             CTR.fillStyle = "rgba(250, 204, 21, 0.42)";
@@ -311,6 +322,26 @@ function render() {
         CTR.arc(cx, cy, baseRadius, 0, Math.PI * 2);
         CTR.fill();
         CTR.stroke();
+    });
+
+    structures.forEach(structure => {
+        if (structure.x < minX || structure.x > maxX || structure.y < minY || structure.y > maxY) return;
+        const symbols = { farm: 'F', mine: 'M', port: 'P' };
+        const colors = { farm: '#f5d76e', mine: '#d1d5db', port: '#7dd3fc' };
+        const cx = structure.x * cellW + cellW / 2;
+        const cy = structure.y * cellH + cellH / 2;
+        CTR.fillStyle = '#111827';
+        CTR.strokeStyle = '#0b1018';
+        CTR.lineWidth = 1;
+        CTR.beginPath();
+        CTR.arc(cx, cy, Math.max(2.5, cellW * 1.3), 0, Math.PI * 2);
+        CTR.fill();
+        CTR.stroke();
+        CTR.fillStyle = colors[structure.type] || '#fff';
+        CTR.font = `bold ${Math.max(7, Math.min(11, cellW * 1.7))}px sans-serif`;
+        CTR.textAlign = 'center';
+        CTR.textBaseline = 'middle';
+        CTR.fillText(symbols[structure.type] || '?', cx, cy);
     });
 
     // 4. Render Ships
@@ -389,7 +420,7 @@ function render() {
     carrackShips.forEach(drawCarrack);
 
     // 5. Country Name Labels
-    if (mapMode !== 'income') {
+    if (mapMode !== 'income' && mapMode !== 'terrain') {
         Object.values(nations).forEach(n => {
             if (n.tiles.length < 30) return;
 

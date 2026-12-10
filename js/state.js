@@ -3,11 +3,12 @@ const CANVAS = document.getElementById('mapCanvas');
 const CTR = CANVAS.getContext('2d');
 
 let grid = [];          // 0 = Deep Water, 1 = Land
-let terrainType = [];   // 1 = Plains, 2 = Fertile/Hills, 3 = Mountain
+let terrainType = [];   // 1 = Barren, 2 = Fertile, 3 = Mountain, 4 = Coastal
 let popGrid = [];       
 let territory = [];     // Nation ID or null
 let cityGrid = [];      
 let cities = [];        
+let structures = [];
 let nations = {};
 let alliances = {};
 let ships = [];
@@ -16,6 +17,7 @@ let battleMarkers = [];
 let nextNationId = 1;
 let nextAllianceId = 1;
 let nextCityId = 1;
+let nextStructureId = 1;
 let year = 1000;
 let simSpeed = 0;
 let lastRunningSpeed = 1;

@@ -407,6 +407,59 @@ function updateRecruitmentEstimate() {
 const peaceNotificationExpiry = new Map();
 const peaceNotificationTimers = new Map();
 const dismissedPeaceNotifications = new Set();
+const nationTrendState = {
+    nationId: null,
+    gold: 0,
+    income: 0,
+    land: 0,
+    goldCheckedAt: 0,
+    incomeCheckedAt: 0,
+    landCheckedAt: 0
+};
+
+function setNationTrend(id, current, previous) {
+    const element = document.getElementById(id);
+    element.classList.toggle('trend-up', current > previous);
+    element.classList.toggle('trend-down', current < previous);
+}
+
+function updateNationTrendIndicators(now = Date.now()) {
+    const player = nations[playerNationId];
+    if (!player) {
+        nationTrendState.nationId = null;
+        ['player-gold', 'player-income', 'player-land'].forEach(id => {
+            document.getElementById(id).classList.remove('trend-up', 'trend-down');
+        });
+        return;
+    }
+
+    if (nationTrendState.nationId !== player.id) {
+        nationTrendState.nationId = player.id;
+        nationTrendState.gold = player.gold;
+        nationTrendState.income = player.netIncome;
+        nationTrendState.land = player.tiles.length;
+        nationTrendState.goldCheckedAt = now;
+        nationTrendState.incomeCheckedAt = now;
+        nationTrendState.landCheckedAt = now;
+        return;
+    }
+
+    if (now - nationTrendState.goldCheckedAt >= 1000) {
+        setNationTrend('player-gold', player.gold, nationTrendState.gold);
+        nationTrendState.gold = player.gold;
+        nationTrendState.goldCheckedAt = now;
+    }
+    if (now - nationTrendState.incomeCheckedAt >= 1000) {
+        setNationTrend('player-income', player.netIncome, nationTrendState.income);
+        nationTrendState.income = player.netIncome;
+        nationTrendState.incomeCheckedAt = now;
+    }
+    if (now - nationTrendState.landCheckedAt >= 2000) {
+        setNationTrend('player-land', player.tiles.length, nationTrendState.land);
+        nationTrendState.land = player.tiles.length;
+        nationTrendState.landCheckedAt = now;
+    }
+}
 
 function updateNationPanel() {
     const player = nations[playerNationId];
@@ -456,6 +509,9 @@ function updateNationPanel() {
         document.getElementById('player-land').textContent = String(player.tiles.length);
         document.getElementById('player-cities').textContent = String(cities.filter(city => city.nationId === player.id).length);
         document.getElementById('player-army').textContent = String(getNationArmySize(player));
+        document.getElementById('player-attack').textContent = player.army.attack.toLocaleString();
+        document.getElementById('player-defend').textContent = player.army.defend.toLocaleString();
+        document.getElementById('player-balanced').textContent = player.army.balanced.toLocaleString();
         document.getElementById('player-strength').textContent = `${calculateNationPower(player).toFixed(1)}x`;
         document.getElementById('player-archetype').textContent = player.archetype.type;
         document.getElementById('player-year').textContent = String(year);
@@ -475,7 +531,7 @@ function updateNationPanel() {
         });
     } else if (playerOutcome) {
         document.getElementById('player-nation-name').textContent = `👑 ${playerNationName || 'Your nation'} — ${playerOutcome.toUpperCase()}`;
-        ['player-gold', 'player-income', 'player-land', 'player-cities', 'player-army', 'player-strength', 'player-archetype'].forEach(id => {
+        ['player-gold', 'player-income', 'player-land', 'player-cities', 'player-army', 'player-attack', 'player-defend', 'player-balanced', 'player-strength', 'player-archetype'].forEach(id => {
             document.getElementById(id).textContent = '—';
         });
         document.getElementById('player-year').textContent = String(year);
@@ -513,6 +569,12 @@ function updateNationPanel() {
     expandButton.setAttribute('aria-pressed', String(playerExpansionEnabled));
     expandButton.classList.toggle('active', playerExpansionEnabled);
     cityButton.classList.toggle('active', placementMode === 'city');
+    document.querySelectorAll('.structure-build-button').forEach(button => {
+        const definition = getStructureDefinition(button.dataset.buildStructure);
+        button.textContent = `Build ${definition.name} · $${definition.cost.toLocaleString()}`;
+        button.disabled = !hasPlayer || player.gold < definition.cost;
+        button.classList.toggle('active', placementMode === button.dataset.buildStructure);
+    });
     const sendBoatButton = document.getElementById('send-boat-button');
     const navalStatus = document.getElementById('naval-status');
     const activePlayerShips = player ? ships.filter(ship => ship.nationId === player.id).length : 0;
@@ -803,6 +865,10 @@ function togglePlacementMode(mode) {
     placementMode = placementMode === mode ? null : mode;
     if (placementMode === 'city') {
         setPlayerActionMessage(`Build City costs $${getNewCityCost(nations[playerNationId])}. Click a highlighted tile to place it.`);
+    } else if (getStructureDefinition(placementMode)) {
+        const definition = getStructureDefinition(placementMode);
+        const terrainName = { farm: 'fertile', mine: 'mountain', port: 'coastal' }[placementMode];
+        setPlayerActionMessage(`Build a ${definition.name} for $${definition.cost.toLocaleString()}. Click a highlighted ${terrainName} tile.`);
     } else if (placementMode === 'naval') {
         setPlayerActionMessage('Choose an unclaimed coast or a coast held by an enemy you are at war with. Boats carry 8 troops and are repelled by defending carracks.');
     } else if (placementMode === 'carrack') {
@@ -862,6 +928,17 @@ function actOnMapTile(x, y) {
             updateNationEconomy(player, calculateNationTileIncome(player));
             setPlayerActionMessage(`City built for $${cost}.`);
         }
+        if (getStructureDefinition(placementMode)) {
+            const definition = getStructureDefinition(placementMode);
+            if (!canBuildStructureAt(player, placementMode, x, y) || player.gold < definition.cost) {
+                setPlayerActionMessage(`That tile cannot support a ${definition.name}, or you need $${definition.cost.toLocaleString()}.`);
+                return;
+            }
+            if (buildStructure(player, placementMode, x, y)) {
+                setPlayerActionMessage(`${definition.name} built for $${definition.cost.toLocaleString()}. It increases income across nearby land.`);
+                placementMode = null;
+            }
+        }
         if (placementMode === 'city') placementMode = null;
         updateNationPanel();
         render();
@@ -910,6 +987,7 @@ function setMapMode(mode) {
     document.getElementById('btn-view-nations').classList.toggle('active', mode === 'nations');
     document.getElementById('btn-view-alliances').classList.toggle('active', mode === 'alliances');
     document.getElementById('btn-view-income').classList.toggle('active', mode === 'income');
+    document.getElementById('btn-view-terrain').classList.toggle('active', mode === 'terrain');
     render();
 }
 
@@ -1185,6 +1263,8 @@ CANVAS.addEventListener('pointercancel', finishMapPointer);
 
 document.getElementById('play-as-nation').addEventListener('click', playAsSelectedNation);
 document.getElementById('build-city-button').addEventListener('click', () => togglePlacementMode('city'));
+document.querySelectorAll('.structure-build-button').forEach(button =>
+    button.addEventListener('click', () => togglePlacementMode(button.dataset.buildStructure)));
 document.getElementById('expand-territory-button').addEventListener('click', () => {
     if (playerNationId === null || playerOutcome) return;
     playerExpansionEnabled = !playerExpansionEnabled;
@@ -1632,3 +1712,4 @@ document.getElementById('menu-new-game').hidden = true;
 document.getElementById('menu-close').hidden = true;
 document.getElementById('leaderboard-modal').style.display = 'none';
 updateNationPanel();
+setInterval(updateNationTrendIndicators, 1000);

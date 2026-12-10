@@ -72,6 +72,7 @@ function createGameSaveState() {
         popGrid,
         territory,
         cities,
+        structures,
         nations,
         alliances,
         ships,
@@ -81,6 +82,7 @@ function createGameSaveState() {
         nextNationId,
         nextAllianceId,
         nextCityId,
+        nextStructureId,
         year,
         gameStarted,
         openingPeaceEndsAt,
@@ -105,6 +107,7 @@ function applyMultiplayerGameState(state, speed = 0) {
     popGrid = state.popGrid;
     territory = state.territory;
     cities = state.cities;
+    structures = state.structures || [];
     nations = state.nations;
     alliances = state.alliances;
     ships = state.ships || [];
@@ -114,6 +117,7 @@ function applyMultiplayerGameState(state, speed = 0) {
     nextNationId = state.nextNationId;
     nextAllianceId = state.nextAllianceId;
     nextCityId = state.nextCityId;
+    nextStructureId = state.nextStructureId || (Math.max(0, ...structures.map(structure => structure.id || 0)) + 1);
     year = state.year;
     gameStarted = state.gameStarted;
     openingPeaceEndsAt = state.openingPeaceEndsAt ?? null;
@@ -129,6 +133,7 @@ function applyMultiplayerGameState(state, speed = 0) {
     playerExpansionEnabled = localPlayer.playerExpansionEnabled;
     cityGrid = Array(HEIGHT).fill().map(() => Array(WIDTH).fill(null));
     cities.forEach(city => { cityGrid[city.y][city.x] = city; });
+    normalizeCoastalTerrain();
     selectedNationId = nations[localPlayer.selectedNationId] ? localPlayer.selectedNationId : null;
     selectedCityId = cities.some(city => city.id === localPlayer.selectedCityId) ? localPlayer.selectedCityId : null;
     placementMode = localPlayer.placementMode;
@@ -167,21 +172,27 @@ function validateGameSave(state) {
         value.every(row => Array.isArray(row) && row.length === WIDTH && row.every(validCell));
     if (!state || state.version !== 1 ||
         !isGrid(state.grid, cell => cell === 0 || cell === 1) ||
-        !isGrid(state.terrainType, cell => cell === 1 || cell === 2 || cell === 3) ||
+        !isGrid(state.terrainType, cell => cell === 1 || cell === 2 || cell === 3 || cell === 4) ||
         !isGrid(state.popGrid, cell => Number.isSafeInteger(cell) && cell >= 0) ||
         !isGrid(state.territory, cell => cell === null || Number.isSafeInteger(cell)) ||
         !Array.isArray(state.cities) || !state.nations || typeof state.nations !== 'object' ||
+        (state.structures !== undefined && (!Array.isArray(state.structures) || state.structures.some(structure =>
+            !structure || !Number.isSafeInteger(structure.id) || !['farm', 'mine', 'port'].includes(structure.type) ||
+            !Number.isSafeInteger(structure.x) || structure.x < 0 || structure.x >= WIDTH ||
+            !Number.isSafeInteger(structure.y) || structure.y < 0 || structure.y >= HEIGHT ||
+            !Number.isSafeInteger(structure.nationId)))) ||
         !state.alliances || typeof state.alliances !== 'object' ||
         !Array.isArray(state.ships) || !Array.isArray(state.peaceOffers) ||
         !Number.isSafeInteger(state.year) || !Number.isSafeInteger(state.playerNationId) ||
         !Number.isSafeInteger(state.nextNationId) || !Number.isSafeInteger(state.nextAllianceId) ||
         !Number.isSafeInteger(state.nextCityId) ||
+        (state.nextStructureId !== undefined && !Number.isSafeInteger(state.nextStructureId)) ||
         (state.openingPeaceEndsAt !== null && state.openingPeaceEndsAt !== undefined &&
             !Number.isFinite(state.openingPeaceEndsAt)) ||
         !Number.isFinite(state.currentMinIncome) || !Number.isFinite(state.currentMaxIncome) ||
         !Number.isFinite(state.lastRunningSpeed) || typeof state.playerNationName !== 'string' ||
         typeof state.gameStarted !== 'boolean' ||
-        !['nations', 'alliances', 'income'].includes(state.mapMode) ||
+        !['nations', 'alliances', 'income', 'terrain'].includes(state.mapMode) ||
         !['tiles', 'gold', 'military', 'income', 'cities'].includes(state.lbSortCategory) ||
         !state.gameStarted ||
         (!Object.hasOwn(state.nations, state.playerNationId) && !state.playerOutcome) ||
@@ -300,6 +311,7 @@ async function loadGameSave(id) {
         popGrid = state.popGrid;
         territory = state.territory;
         cities = state.cities;
+        structures = state.structures || [];
         nations = state.nations;
         Object.values(nations).forEach(nation => {
             nation.carracks = Number.isSafeInteger(nation.carracks) && nation.carracks >= 0 ? nation.carracks : 0;
@@ -316,6 +328,7 @@ async function loadGameSave(id) {
         nextNationId = state.nextNationId;
         nextAllianceId = state.nextAllianceId;
         nextCityId = state.nextCityId;
+        nextStructureId = state.nextStructureId || (Math.max(0, ...structures.map(structure => structure.id || 0)) + 1);
         year = state.year;
         gameStarted = state.gameStarted;
         openingPeaceEndsAt = state.openingPeaceEndsAt ?? null;
@@ -335,6 +348,7 @@ async function loadGameSave(id) {
         placementMode = null;
         cityGrid = Array(HEIGHT).fill().map(() => Array(WIDTH).fill(null));
         cities.forEach(city => { cityGrid[city.y][city.x] = city; });
+        normalizeCoastalTerrain();
         recalculateCityMultipliers();
         resetCamera();
         const newsTicker = document.getElementById('news-ticker');

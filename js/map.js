@@ -57,7 +57,16 @@ function getBaseTerrainValue(x, y) {
     let type = terrainType[y][x];
     if (type === 2) return 2.0;
     if (type === 3) return 0.5;
+    if (type === 4) return 1.2;
     return 1.0;
+}
+
+function normalizeCoastalTerrain() {
+    for (let y = 0; y < HEIGHT; y++) {
+        for (let x = 0; x < WIDTH; x++) {
+            if (grid[y][x] === 1 && window.isCoastal(x, y)) terrainType[y][x] = 4;
+        }
+    }
 }
 
 // Group enemy-facing border tiles into continuous Frontlines
@@ -168,6 +177,7 @@ function generatePresetMap(presetName) {
     cityGrid = Array(HEIGHT).fill().map(() => Array(WIDTH).fill(null));
     tileMultiplier = Array(HEIGHT).fill().map(() => Array(WIDTH).fill(1.0));
     cities = [];
+    structures = [];
     nations = {};
     alliances = {};
     ships = [];
@@ -175,6 +185,7 @@ function generatePresetMap(presetName) {
     nextNationId = 1;
     nextAllianceId = 1;
     nextCityId = 1;
+    nextStructureId = 1;
     year = 1000;
     
     const newsTicker = document.getElementById('news-ticker');
@@ -244,6 +255,9 @@ function generatePresetMap(presetName) {
         }
     }
 
+    // Coastal land is its own terrain class; it takes priority over its underlying soil.
+    normalizeCoastalTerrain();
+
     for (let i = 0; i < 18; i++) {
         spawnRandomNation();
     }
@@ -275,22 +289,25 @@ function buildCity(nationId, x, y) {
     logNews(`🏛️ <b>${n.name}</b> founded the city of <b>${cityName}</b>!`);
 }
 
+function getStructureAt(x, y) {
+    return structures.find(structure => structure.x === x && structure.y === y) || null;
+}
+
 function recalculateCityMultipliers() {
-    tileMultiplier = Array(HEIGHT).fill().map(() => Array(WIDTH).fill(1.0));
-
-    cities.forEach(c => {
-        let radius = 7;
-        let incMult = 1.0 + (c.level * 0.08);
-
+    tileMultiplier = Array(HEIGHT).fill().map((_, y) =>
+        Array(WIDTH).fill().map((__, x) => grid[y][x] === 1 ? getBaseTerrainValue(x, y) : 0));
+    structures.forEach(structure => {
+        if (territory[structure.y]?.[structure.x] !== structure.nationId) return;
+        const definition = getStructureDefinition(structure.type);
+        if (!definition) return;
+        const radius = definition.radius;
+        const cityMultiplier = getStructureCityMultiplier(structure);
         for (let dy = -radius; dy <= radius; dy++) {
             for (let dx = -radius; dx <= radius; dx++) {
-                let tx = c.x + dx;
-                let ty = c.y + dy;
-                if (tx >= 0 && tx < WIDTH && ty >= 0 && ty < HEIGHT) {
-                    if (Math.hypot(dx, dy) <= radius) {
-                        if (incMult > tileMultiplier[ty][tx]) tileMultiplier[ty][tx] = incMult;
-                    }
-                }
+                const tx = structure.x + dx, ty = structure.y + dy;
+                const distance = Math.hypot(dx, dy);
+                if (distance > radius || territory[ty]?.[tx] !== structure.nationId) continue;
+                tileMultiplier[ty][tx] += definition.yield * (1 - distance / radius) * cityMultiplier;
             }
         }
     });
@@ -299,14 +316,14 @@ function recalculateCityMultipliers() {
     for (let y = 0; y < HEIGHT; y++) {
         for (let x = 0; x < WIDTH; x++) {
             if (grid[y][x] === 1) {
-                let val = getBaseTerrainValue(x, y) * tileMultiplier[y][x];
+                let val = tileMultiplier[y][x];
                 if (val < minVal) minVal = val;
                 if (val > maxVal) maxVal = val;
             }
         }
     }
     currentMinIncome = minVal === Infinity ? 0.5 : minVal;
-    currentMaxIncome = maxVal === -Infinity ? 2.0 : maxVal;
+    currentMaxIncome = maxVal === -Infinity ? 3.2 : maxVal;
 }
 
 // Nation Lifecycle
@@ -381,11 +398,14 @@ function clearNations() {
     territory = Array(HEIGHT).fill().map(() => Array(WIDTH).fill(null));
     cityGrid = Array(HEIGHT).fill().map(() => Array(WIDTH).fill(null));
     cities = [];
+    structures = [];
+    nextCityId = 1;
+    nextStructureId = 1;
     nations = {};
     alliances = {};
     ships = [];
     carrackShips = [];
-    logNews("All nations and cities were cleared.");
+    logNews("All nations, cities, and economic structures were cleared.");
     updateEmpireOverview();
     render();
     updateLeaderboard();

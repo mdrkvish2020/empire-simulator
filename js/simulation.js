@@ -25,8 +25,81 @@ function getNewCityCost(nation) {
 }
 
 function canBuildCityAt(nation, x, y) {
-    if (!nation || grid[y]?.[x] !== 1 || territory[y]?.[x] !== nation.id || cityGrid[y]?.[x]) return false;
+    if (!nation || grid[y]?.[x] !== 1 || territory[y]?.[x] !== nation.id || cityGrid[y]?.[x] || getStructureAt(x, y)) return false;
     return cities.every(city => Math.hypot(city.x - x, city.y - y) >= 30);
+}
+
+const STRUCTURE_DEFINITIONS = {
+    farm: { name: 'Farm', terrain: 2, cost: 500, radius: 4, yield: 0.7 },
+    mine: { name: 'Mine', terrain: 3, cost: 700, radius: 4, yield: 2.8 },
+    port: { name: 'Port', terrain: 4, cost: 850, radius: 5, yield: 0.55 }
+};
+const CITY_STRUCTURE_RADIUS = 30;
+const STRUCTURE_SPACING = 8;
+
+function getStructureDefinition(type) {
+    return STRUCTURE_DEFINITIONS[type] || null;
+}
+
+function getStructureCityMultiplier(structure) {
+    const citiesForNation = cities.filter(city => city.nationId === structure.nationId);
+    const cityBonus = citiesForNation.reduce((strongest, city) => {
+        const distance = Math.hypot(city.x - structure.x, city.y - structure.y);
+        const falloff = Math.max(0, 1 - distance / CITY_STRUCTURE_RADIUS);
+        return Math.max(strongest, falloff * Math.max(1, city.level) * 0.08);
+    }, 0);
+    return 1 + cityBonus;
+}
+
+function canBuildStructureAt(nation, type, x, y) {
+    const definition = getStructureDefinition(type);
+    return Boolean(nation && definition && grid[y]?.[x] === 1 && territory[y]?.[x] === nation.id &&
+        terrainType[y]?.[x] === definition.terrain && !cityGrid[y]?.[x] &&
+        structures.every(structure => structure.type !== type ||
+            Math.hypot(structure.x - x, structure.y - y) >= STRUCTURE_SPACING));
+}
+
+function getAiStructureBuildChoice(nation) {
+    let bestChoice = null;
+    let bestReturn = 0;
+
+    for (const [type, definition] of Object.entries(STRUCTURE_DEFINITIONS)) {
+        for (const tile of nation.tiles) {
+            if (!canBuildStructureAt(nation, type, tile.x, tile.y)) continue;
+
+            let coveredLand = 0;
+            for (let dy = -definition.radius; dy <= definition.radius; dy++) {
+                for (let dx = -definition.radius; dx <= definition.radius; dx++) {
+                    const distance = Math.hypot(dx, dy);
+                    const tx = tile.x + dx;
+                    const ty = tile.y + dy;
+                    if (distance <= definition.radius && territory[ty]?.[tx] === nation.id) {
+                        coveredLand += 1 - distance / definition.radius;
+                    }
+                }
+            }
+
+            const investmentReturn = coveredLand * definition.yield *
+                getStructureCityMultiplier({ ...tile, nationId: nation.id }) / definition.cost;
+            if (investmentReturn > bestReturn) {
+                bestReturn = investmentReturn;
+                bestChoice = { type, tile, definition };
+            }
+        }
+    }
+
+    return bestChoice;
+}
+
+function buildStructure(nation, type, x, y) {
+    const definition = getStructureDefinition(type);
+    if (!canBuildStructureAt(nation, type, x, y) || nation.gold < definition.cost) return false;
+    nation.gold -= definition.cost;
+    structures.push({ id: nextStructureId++, type, x, y, nationId: nation.id });
+    recalculateCityMultipliers();
+    updateNationEconomy(nation, calculateNationTileIncome(nation));
+    logNews(`${definition.name} constructed in <b>${nation.name}</b>.`);
+    return true;
 }
 
 function recruitTroops(nation, type, requestedAmount = null) {
@@ -119,23 +192,26 @@ function updateNationEconomy(nation, totalIncome) {
 }
 
 function calculateNationTileIncome(nation) {
-    return nation.tiles.reduce((sum, tile) =>
-        sum + getBaseTerrainValue(tile.x, tile.y) * tileMultiplier[tile.y][tile.x], 0);
+    return nation.tiles.reduce((sum, tile) => sum + tileMultiplier[tile.y][tile.x], 0);
 }
 
 function getAiWarTargetScore(attacker, target, borderingNationIds = null) {
     if (!attacker || !target || attacker.id === target.id) return -Infinity;
 
+    const attackerPower = calculateNationPower(attacker);
+    const targetPower = calculateNationPower(target);
     const relation = attacker.opinions && attacker.opinions[target.id] !== undefined ? attacker.opinions[target.id] : 50;
     const bordersTarget = borderingNationIds
         ? borderingNationIds.has(target.id)
         : getNeighboringNations(attacker.id).includes(target.id);
+    if (!bordersTarget || (attacker.allianceId != null && attacker.allianceId === target.allianceId)) return -Infinity;
+
     const borderBonus = bordersTarget ? 18 : 0;
-    const powerGap = calculateNationPower(target) * 18;
+    const powerAdvantage = (attackerPower - targetPower) * 18;
     const goldBias = target.gold > attacker.gold ? 10 : 0;
     const pressurePenalty = (attacker.tileCount || attacker.tiles.length) > 0 && target.tiles.length > attacker.tiles.length ? 12 : 0;
 
-    return (100 - relation) * 0.9 + powerGap + borderBonus + goldBias - pressurePenalty;
+    return (100 - relation) * 0.9 + powerAdvantage + borderBonus + goldBias - pressurePenalty;
 }
 
 function evaluateNationAI(n) {
@@ -147,7 +223,7 @@ function evaluateNationAI(n) {
     const neighbors = Array.from(borderingNationIds).map(id => nations[id]).filter(Boolean);
     const totalNeighborPower = neighbors.reduce((sum, enemy) => sum + calculateNationPower(enemy), 0);
     const avgRelation = neighbors.length > 0
-        ? neighbors.reduce((sum, enemy) => sum + (n.opinions[enemy.id] || 50), 0) / neighbors.length
+        ? neighbors.reduce((sum, enemy) => sum + (n.opinions[enemy.id] ?? 50), 0) / neighbors.length
         : 50;
     const warCount = Object.keys(n.wars || {}).length;
     const threat = Math.max(0, totalNeighborPower - calculateNationPower(n) * 1.2);
@@ -163,7 +239,9 @@ function evaluateNationAI(n) {
     else if (n.gold < 90) posture = 'survival';
 
     const targets = Object.values(nations)
-        .filter(other => other && other.id !== n.id && !n.wars[other.id] && (!n.peaceTreaties[other.id] || n.peaceTreaties[other.id] <= 0))
+        .filter(other => other && other.id !== n.id && borderingNationIds.has(other.id) &&
+            !n.wars[other.id] && (!n.peaceTreaties[other.id] || n.peaceTreaties[other.id] <= 0) &&
+            !(n.allianceId != null && n.allianceId === other.allianceId))
         .sort((a, b) =>
             getAiWarTargetScore(n, b, borderingNationIds) -
             getAiWarTargetScore(n, a, borderingNationIds));
@@ -421,11 +499,10 @@ function tick() {
         let interiorTiles = [];
 
         n.tiles.forEach(t => {
-            popGrid[t.y][t.x] += Math.floor(1 + Math.random() * 2 * tileMultiplier[t.y][t.x]);
+            popGrid[t.y][t.x] += Math.floor(1 + Math.random() * 2 * getBaseTerrainValue(t.x, t.y));
             totalPop += popGrid[t.y][t.x];
 
-            let baseTerrain = getBaseTerrainValue(t.x, t.y);
-            totalIncome += baseTerrain * tileMultiplier[t.y][t.x];
+            totalIncome += tileMultiplier[t.y][t.x];
 
             if (isCoastal(t.x, t.y)) coastalCount++;
 
@@ -466,7 +543,7 @@ function tick() {
                     });
 
                     let compactnessScore = (friendlyNeighbors * 2.5) - (exposedBorder * 1.2);
-                    let terrainWeight = (f.type === 2) ? 15 : (f.type === 1 ? 4 : 1);
+                let terrainWeight = f.type === 2 ? 15 : (f.type === 4 ? 8 : (f.type === 1 ? 4 : 1));
                     f.weight = Math.max(0.1, terrainWeight + compactnessScore);
                 });
 
@@ -486,7 +563,7 @@ function tick() {
                 let picked = frontier[selectedIdx];
                 frontier.splice(selectedIdx, 1);
 
-                let speedChance = (picked.type === 2) ? 1.0 : ((picked.type === 1) ? 0.60 : 0.12);
+                let speedChance = picked.type === 2 ? 1.0 : (picked.type === 4 ? 0.8 : (picked.type === 1 ? 0.60 : 0.12));
 
                 if (Math.random() < speedChance) {
                     if (territory[picked.y][picked.x] === null) {
@@ -556,14 +633,29 @@ function tick() {
 
         // Cities
         let myCities = cities.filter(c => c.nationId === n.id);
+        const minimumStructureReserve = STRUCTURE_DEFINITIONS.farm.cost * (isAtWar ? 2 : 1.35) + 100;
+        if (!isHumanNation(n.id) && n.netIncome > 0 && n.gold >= minimumStructureReserve) {
+            const choice = getAiStructureBuildChoice(n);
+            if (choice && n.gold >= choice.definition.cost * (isAtWar ? 2 : 1.35) + 100) {
+                buildStructure(n, choice.type, choice.tile.x, choice.tile.y);
+            }
+        }
         let newCityCost = getNewCityCost(n);
 
-        if (!isHumanNation(n.id) && !isAtWar && n.tiles.length >= (myCities.length + 1) * 200 && Math.random() < 0.03) {
+        if (!isHumanNation(n.id) && !isAtWar && n.tiles.length >= (myCities.length + 1) * 120) {
             if (n.gold >= newCityCost) {
                 let candidates = n.tiles.filter(t => canBuildCityAt(n, t.x, t.y));
 
                 if (candidates.length > 0) {
-                    let spot = candidates[Math.floor(Math.random() * candidates.length)];
+                    let spot = candidates.reduce((best, tile) => {
+                        const nearestCityDistance = myCities.length
+                            ? Math.min(...myCities.map(city => Math.hypot(city.x - tile.x, city.y - tile.y)))
+                            : Infinity;
+                        const bestDistance = myCities.length
+                            ? Math.min(...myCities.map(city => Math.hypot(city.x - best.x, city.y - best.y)))
+                            : Infinity;
+                        return nearestCityDistance > bestDistance ? tile : best;
+                    });
                     n.gold -= newCityCost;
                     buildCity(n.id, spot.x, spot.y);
                 }
@@ -841,6 +933,8 @@ function tick() {
                 enemy.threatMarkers[sectorKey] = 30;
 
                 if (cityGrid[ty][tx]) cityGrid[ty][tx].nationId = n.id;
+                const conqueredStructure = getStructureAt(tx, ty);
+                if (conqueredStructure) conqueredStructure.nationId = n.id;
 
                 if (enemy.tiles.length === 0) {
                     logNews(`💥 <b>${n.name}</b> completely conquered and annexed <b>${enemy.name}</b>!`);

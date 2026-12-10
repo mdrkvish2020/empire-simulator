@@ -243,10 +243,24 @@ function endWarToNeutral(nationA_Id, nationB_Id, reason = "ceasefire") {
 function processMultiWarPeaceOffers(nation) {
     if (nation.id === playerNationId) return;
     const playerWarId = Object.keys(nation.wars || {}).find(enemyId => Number(enemyId) === playerNationId);
+    const playerEnemy = nations[playerNationId];
+    const playerWarDuration = Number(nation.wars?.[playerWarId]) || 0;
+    const nationArmy = nation.army.attack + nation.army.defend + nation.army.balanced;
+    const playerArmy = playerEnemy
+        ? playerEnemy.army.attack + playerEnemy.army.defend + playerEnemy.army.balanced
+        : 0;
+    const nationStartTiles = nation.warStartTiles?.[playerNationId] ?? nation.tiles.length;
+    const playerStartTiles = playerEnemy?.warStartTiles?.[nation.id] ?? playerEnemy?.tiles.length ?? 0;
+    const territoryMomentum = (nation.tiles.length - nationStartTiles) -
+        ((playerEnemy?.tiles.length || 0) - playerStartTiles);
+    const isLosingToPlayer = playerEnemy &&
+        (nationArmy < playerArmy * 0.7 || territoryMomentum <= -2);
+
     if (playerWarId !== undefined &&
+        playerWarDuration >= 25 && isLosingToPlayer &&
         !peaceOffers.some(offer => offer.proposerId === nation.id && offer.recipientId === playerNationId) &&
-        nation.gold >= 1 && Math.random() < 0.015) {
-        createPeaceOffer(nation.id, playerNationId, Math.max(1, Math.floor(nation.gold * 0.1)), 'AI peace request');
+        nation.gold >= 1 && Math.random() < 0.02) {
+        createPeaceOffer(nation.id, playerNationId, Math.max(1, Math.floor(nation.gold * 0.02)), 'AI peace request');
     }
 
     let activeWarIds = Object.keys(nation.wars);
@@ -267,6 +281,9 @@ function processMultiWarPeaceOffers(nation) {
         } else if (ratio > 1.2) {
             acceptanceChance = 0.75;
         }
+
+        if (enemy.id === playerNationId &&
+            (Number(nation.wars?.[enemy.id]) < 25 || !isLosingToPlayer)) return;
 
         if (Math.random() < acceptanceChance && nation.gold >= 1) {
             const offer = createPeaceOffer(
@@ -725,11 +742,8 @@ function checkWarDeclarations() {
 
         if (Object.keys(n.wars).length >= 2) return;
 
-        let preferredTargetId = n.ai && n.ai.targetId ? n.ai.targetId : null;
         let potentialTargets = new Set(Array.from(getNeighborNations(n.id)));
-        if (preferredTargetId && nations[preferredTargetId]) {
-            potentialTargets.add(preferredTargetId);
-        }
+        let preferredTargetId = n.ai && n.ai.targetId ? n.ai.targetId : null;
 
         Array.from(potentialTargets).forEach(targetId => {
             let target = nations[targetId];
@@ -740,13 +754,19 @@ function checkWarDeclarations() {
             let hasPeaceTreaty = n.peaceTreaties[targetId] && n.peaceTreaties[targetId] > 0;
 
             if (!isSameAlliance && !isAtWar && !hasPeaceTreaty) {
-                let currentOpinion = n.opinions[targetId] || 50;
+                let currentOpinion = n.opinions[targetId] ?? 50;
                 let strategicPressure = preferredTargetId === targetId ? 0.25 : 0.1;
                 let isAggressive = (n.archetype.type === 'Warlord' || n.archetype.type === 'Expansionist' || n.archetype.type === 'Guardian' || n.ai?.posture === 'aggressive');
-                let warThreshold = isAggressive ? 58 : 42;
-                let warChance = Math.max(0.01, ((warThreshold - currentOpinion) * 0.0035) * ((n.ai?.aggression || n.archetype.aggressiveness || 0.1) + strategicPressure));
+                const ownArmy = n.army.attack + n.army.defend + n.army.balanced;
+                const targetArmy = target.army.attack + target.army.defend + target.army.balanced;
+                const armyRatio = ownArmy / Math.max(1, targetArmy);
+                let warThreshold = isAggressive ? 35 : 25;
+                if (armyRatio < 0.75) warThreshold -= 12;
+                let warChance = Math.min(0.06, Math.max(0,
+                    (warThreshold - currentOpinion) * 0.004 * ((n.ai?.aggression || n.archetype.aggressiveness || 0.1) + strategicPressure)
+                ));
 
-                if (currentOpinion < warThreshold && Math.random() < warChance) {
+                if (ownArmy >= 8 && armyRatio >= 0.7 && currentOpinion < warThreshold && Math.random() < warChance) {
                     declareWar(n.id, targetId);
                 }
             }

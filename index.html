@@ -78,7 +78,9 @@
                     <button class="btn active" id="btn-view-nations" onclick="setMapMode('nations')">Nations</button>
                     <button class="btn" id="btn-view-alliances" onclick="setMapMode('alliances')">Alliances</button>
                     <button class="btn" id="btn-view-income" onclick="setMapMode('income')">Income</button>
+                    <button class="btn" id="btn-view-terrain" onclick="setMapMode('terrain')">Terrain</button>
                 </div>
+                <div class="terrain-legend" aria-label="Terrain key"><span><i class="terrain-swatch barren"></i>Barren</span><span><i class="terrain-swatch fertile"></i>Fertile</span><span><i class="terrain-swatch mountain"></i>Mountain</span><span><i class="terrain-swatch coastal"></i>Coastal</span></div>
             </div>
         </div>
 
@@ -97,6 +99,19 @@
                 <p class="panel-hint" id="nation-selection-hint">Select a nation on the map. Its details appear above; press Play as Nation to begin.</p>
             </div>
             <div id="player-controls" hidden>
+                <div class="nation-live-stats" aria-label="Current nation status">
+                    <div class="nation-stats">
+                        <span>Gold <strong id="player-gold">0</strong></span>
+                        <span>Income <strong id="player-income">0</strong></span>
+                        <span>Land <strong id="player-land">0</strong></span>
+                        <span>Cities <strong id="player-cities">0</strong></span>
+                        <span>Total troops <strong id="player-army">0</strong></span>
+                        <span>Attack <strong id="player-attack">0</strong></span>
+                        <span>Defense <strong id="player-defend">0</strong></span>
+                        <span>Balanced <strong id="player-balanced">0</strong></span>
+                        <span>Strength <strong id="player-strength">1.0x</strong></span>
+                    </div>
+                </div>
                 <div class="nation-action-tabs" role="tablist" aria-label="Nation management sections">
                     <button class="btn active" id="nation-tab-main" type="button" role="tab" aria-selected="true" aria-controls="nation-main-actions">Main</button>
                     <button class="btn" id="nation-tab-military" type="button" role="tab" aria-selected="false" aria-controls="nation-military-actions">Military</button>
@@ -109,9 +124,6 @@
                             <span class="year-plate">YEAR <strong id="player-year">1000</strong></span>
                         </div>
                         <div class="nation-stats">
-                            <span>Gold <strong id="player-gold">0</strong></span><span>Income <strong id="player-income">0</strong></span>
-                            <span>Land <strong id="player-land">0</strong></span><span>Cities <strong id="player-cities">0</strong></span>
-                            <span>Army <strong id="player-army">0</strong></span><span>Strength <strong id="player-strength">1.0x</strong></span>
                             <span>Personality <strong id="player-archetype">-</strong></span>
                         </div>
                         <div class="treaty-card">
@@ -172,6 +184,13 @@
                             </div>
                             <label class="auto-city-upgrader"><input id="auto-city-upgrader" type="checkbox"> Automatically upgrade my lowest-level city</label>
                         </div>
+                        <div class="section-title">Economic Structures</div>
+                        <div class="economic-structure-buttons">
+                            <button class="btn structure-build-button" data-build-structure="farm">Build Farm</button>
+                            <button class="btn structure-build-button" data-build-structure="mine">Build Mine</button>
+                            <button class="btn structure-build-button" data-build-structure="port">Build Port</button>
+                        </div>
+                        <p class="panel-hint">Farms need fertile land, mines need mountains, and ports need coastal land. Structures raise income nearby; cities boost structures by distance.</p>
                 </div>
                 <p class="panel-hint action-message" id="player-action-message" aria-live="polite"></p>
             </div>
